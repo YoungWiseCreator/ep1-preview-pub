@@ -1,0 +1,8 @@
+# Fleet hardening (2026-12-21): CI and agent-steering files require the owner's
+# review. Fast lane: workflow/agent-config diffs are reviewed within one business
+# day; a one-line Dependabot pin bump with a green policy gate is approved
+# without discussion. Standard: github.com/YoungWiseCreator/fleet-security
+/.github/workflows/ @YoungWiseCreator
+/CLAUDE.md @YoungWiseCreator
+/.claude/settings.json @YoungWiseCreator
+/AGENTS.md @YoungWiseCreator
