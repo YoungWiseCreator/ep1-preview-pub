@@ -1,0 +1,50 @@
+name: policy-gate
+# Fleet policy gate (hardening stack 2026-12-21). Fails closed: the checker
+# exits 1 on a violation and 2 on COULD-NOT-VERIFY; both fail this job.
+# Standard: github.com/YoungWiseCreator/fleet-security
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - ".github/policy/**"
+      - "package.json"
+      - "CLAUDE.md"
+      - ".claude/settings.json"
+      - "AGENTS.md"
+  push:
+    paths:
+      - ".github/workflows/**"
+      - ".github/policy/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Resolve action pins online
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          touch /tmp/resolved.txt
+          grep -rhoE "uses: [^ #]+" .github/workflows | sed 's/uses: //' | sort -u | while read -r ref; do
+            case "$ref" in ./*|docker://*) continue ;; esac
+            repo="${ref%@*}"; sha="${ref##*@}"
+            if echo "$sha" | grep -qE '^[0-9a-f]{40}$'; then
+              code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/commits/$sha")
+              if [ "$code" = "200" ]; then echo "$ref" >> /tmp/resolved.txt; else echo "unresolved: $ref (HTTP $code)"; fi
+            fi
+          done
+      - name: Policy check (workflows)
+        run: python3 .github/policy/check_workflows.py .github/workflows --resolved /tmp/resolved.txt
+      - name: Lifecycle-hook diff gate (PRs only)
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff origin/${{ github.base_ref }}...HEAD -- package.json | grep -E '^\+' | grep -qE '"(preinstall|postinstall|prepare|prepublish|prepublishOnly)"[[:space:]]*:'; then
+            echo "::error::New package.json lifecycle hook in this PR — human review required before merge"
+            exit 1
+          fi
+          echo "no new lifecycle hooks"
