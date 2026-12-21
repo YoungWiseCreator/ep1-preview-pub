@@ -42,8 +42,12 @@ def check_workflow_text(name, text):
             violations.append(f"{name}: pull_request_target WITH checkout/run steps is banned")
         elif base not in ALLOWLIST_PRT:
             violations.append(f"{name}: pull_request_target present and not on the allowlist")
-    if "head_sha" in text or "head.sha" in text:
-        violations.append(f"{name}: PR head SHA reference (head_sha/head.sha) is banned")
+    # PR-head references are the PPE vector only when a privileged trigger
+    # (pull_request_target / workflow_run) pairs them with the base repo's
+    # token/secrets. Under plain pull_request/push the head SHA is inert
+    # metadata (e.g. bounding a git log range) and is not flagged.
+    if (has_prt or has_workflow_run) and ("head_sha" in text or "head.sha" in text):
+        violations.append(f"{name}: PR head SHA reference (head_sha/head.sha) under a privileged trigger is banned")
     # permissions: must exist at top level and must not be write-all
     if not re.search(r"^permissions\s*:", text, re.M):
         violations.append(f"{name}: no top-level permissions: block (default token scope applies)")
